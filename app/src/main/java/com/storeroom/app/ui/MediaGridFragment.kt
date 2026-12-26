@@ -1,8 +1,10 @@
 package com.storeroom.app.ui
 
-import android.app.Activity
 import android.content.Intent
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.drawable.ShapeDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -20,26 +22,26 @@ import com.storeroom.app.ApiClient
 import com.storeroom.app.MediaRef
 import com.storeroom.app.R
 import com.storeroom.app.Session
+import com.storeroom.app.theme.AppTheme
+import com.storeroom.app.theme.Drawables
+import com.storeroom.app.theme.Themed
 import kotlinx.coroutines.launch
 import java.io.File
 
 /**
- * Shared Photos / Moments grid.
- *
- * Normal mode: tap → viewer/player.
- * Delete mode (the Delete button next to Add, like the website): tap toggles
- * selection (pink ring + ✓), the bar shows the count, "Delete selected"
- * asks once and removes them all. No WebView — thumbnails are decoded from
- * the cached downloads, videos show a ◆-play thumb.
+ * Shared Photos / Moments grid, themed like the website:
+ *  - Cute: white polaroid frames (5dp), scrapbook dashed gallery, ▶ pill.
+ *  - CLI: bordered dark tiles with amber play chip.
+ * Normal mode: tap → viewer/player. Delete mode: select → confirm → gone.
  */
 class MediaGridFragment : Fragment() {
 
     private lateinit var api: ApiClient
+    private lateinit var theme: AppTheme
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var grid: RecyclerView
     private lateinit var emptyText: TextView
     private lateinit var countText: TextView
-    private lateinit var addButton: TextView
     private lateinit var deleteButton: TextView
     private lateinit var selectBar: View
     private lateinit var selectCount: TextView
@@ -49,14 +51,13 @@ class MediaGridFragment : Fragment() {
     private var items: List<MediaRef> = emptyList()
     private var selectMode = false
     private val selected = mutableSetOf<String>()
-
     private val adapter = MediaAdapter()
 
     private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) uris.forEach { uploadOne(it, "image/*", "photos", "upload.php") }
+        if (uris.isNotEmpty()) uris.forEach { uploadOne(it, "photos", "upload.php") }
     }
     private val pickVideo = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isNotEmpty()) uris.forEach { uploadOne(it, "video/*", "videos", "upload_video.php") }
+        if (uris.isNotEmpty()) uris.forEach { uploadOne(it, "videos", "upload_video.php") }
     }
 
     var type: String = "photos"
@@ -69,12 +70,13 @@ class MediaGridFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
+        theme = AppTheme.current
         api = ApiClient(ctx, Session(ctx))
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(Ui.dp(ctx, 16f), Ui.dp(ctx, 12f), Ui.dp(ctx, 16f), Ui.dp(ctx, 12f))
-            setBackgroundColor(Ui.color(ctx, R.color.bg))
+            setBackgroundColor(theme.bg)
         }
 
         val heading = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -82,26 +84,23 @@ class MediaGridFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        titles.addView(Ui.label(ctx, if (type == "photos") "OUR MEMORIES" else "OUR MOMENTS", 11f))
-        titles.addView(Ui.title(ctx, if (type == "photos") "📸 Our Photos" else "🎬 Our Moments", 26f))
-        countText = Ui.label(ctx, "", 13f)
+        titles.addView(Ui.smallTitle(ctx, if (type == "photos") "our memories" else "our moments", theme))
+        titles.addView(Ui.title(ctx, if (type == "photos") "📸 Our Photos" else "🎬 Our Moments", 26f, theme))
+        countText = Ui.label(ctx, "", 13f, theme = theme)
         titles.addView(countText)
         heading.addView(titles)
 
         val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        addButton = Ui.pill(ctx, if (type == "photos") "+ Add photo" else "+ Add recording", primary = true).apply {
-            layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 44f)).apply {
-                rightMargin = Ui.dp(ctx, 8f)
-            }
+        actions.addView(Ui.pill(ctx, if (type == "photos") "+ Add photo" else "+ Add recording", primary = true, theme = theme).apply {
+            layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 44f)).apply { rightMargin = Ui.dp(ctx, 8f) }
             setOnClickListener {
                 if (type == "photos") pickPhoto.launch("image/*") else pickVideo.launch("video/*")
             }
-        }
-        deleteButton = Ui.pill(ctx, "Delete", primary = false).apply {
+        })
+        deleteButton = Ui.pill(ctx, "Delete", primary = false, theme = theme).apply {
             layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 44f))
             setOnClickListener { setSelectMode(!selectMode) }
         }
-        actions.addView(addButton)
         actions.addView(deleteButton)
         heading.addView(actions)
         root.addView(heading)
@@ -109,18 +108,18 @@ class MediaGridFragment : Fragment() {
 
         selectBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = Ui.rounded(ctx, Ui.color(ctx, R.color.accent_soft), 14f)
+            background = Drawables.card(ctx, theme, theme.accentSoft, theme.border, 14f, 1.5f)
             setPadding(Ui.dp(ctx, 14f), Ui.dp(ctx, 10f), Ui.dp(ctx, 14f), Ui.dp(ctx, 10f))
             visibility = View.GONE
         }.also { bar ->
             selectCount = TextView(ctx).apply {
                 text = "0 selected"; textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(Ui.color(ctx, R.color.accent))
+                setTextColor(theme.accentDeep)
+                Themed.styleText(this, theme, theme.accentDeep, bold = true, sizeSp = 14f)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
-            selectAll = Ui.pill(ctx, "Select all", primary = false).apply {
+            selectAll = Ui.pill(ctx, "Select all", primary = false, theme = theme).apply {
                 layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 40f)).apply { rightMargin = Ui.dp(ctx, 8f) }
                 setOnClickListener {
                     if (selected.size == items.size) selected.clear()
@@ -129,10 +128,9 @@ class MediaGridFragment : Fragment() {
                     refreshSelectBar()
                 }
             }
-            selectConfirm = Ui.pill(ctx, "Delete selected", primary = true).apply {
+            selectConfirm = Ui.pill(ctx, "Delete selected", primary = true, theme = theme).apply {
                 layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 40f))
-                isEnabled = false
-                alpha = 0.5f
+                isEnabled = false; alpha = 0.5f
                 setOnClickListener { confirmDeleteSelected() }
             }
             (bar as LinearLayout).addView(selectCount)
@@ -143,6 +141,7 @@ class MediaGridFragment : Fragment() {
         }
 
         swipe = SwipeRefreshLayout(ctx).apply {
+            setColorSchemeColors(theme.accent)
             setOnRefreshListener { load() }
         }
         val scrollHost = FrameLayout(ctx)
@@ -151,13 +150,22 @@ class MediaGridFragment : Fragment() {
             adapter = this@MediaGridFragment.adapter
             layoutParams = FrameLayout.LayoutParams(-1, -1)
             setHasFixedSize(true)
+            if (theme == AppTheme.CUTE) {
+                // scrapbook dashed gallery backing
+                background = Drawables.cardDashed(ctx, theme, 0xE0FFFFFF.toInt(), theme.border, 16f)
+                foreground = Drawables.dashedStroke(ctx, theme, 0x57C94E7A, 16f)
+                val p = Ui.dp(ctx, 10f)
+                setPadding(p, p, p, p)
+                clipToPadding = false
+            }
         }
         emptyText = TextView(ctx).apply {
             text = if (type == "photos") "No photos yet ♡\nTap + Add photo to keep your first memory."
                 else "No moments yet ♡\nTap + Add recording to keep your first clip."
             textSize = 15f
             gravity = android.view.Gravity.CENTER
-            setTextColor(Ui.color(ctx, R.color.ink_soft))
+            setTextColor(theme.inkSoft)
+            Themed.styleText(this, theme, theme.inkSoft, bold = false, sizeSp = 15f)
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(-1, -2).apply {
                 gravity = android.view.Gravity.CENTER
@@ -200,9 +208,14 @@ class MediaGridFragment : Fragment() {
         selected.clear()
         selectBar.visibility = if (on) View.VISIBLE else View.GONE
         deleteButton.text = if (on) "Cancel" else "Delete"
-        deleteButton.background = Ui.rounded(requireContext(),
-            Ui.color(requireContext(), if (on) R.color.accent else R.color.accent_soft), 50f)
-        deleteButton.setTextColor(if (on) android.graphics.Color.WHITE else Ui.color(requireContext(), R.color.accent))
+        // restyle delete toggle for active state
+        deleteButton.background = when (theme) {
+            AppTheme.CLI -> if (on) Drawables.card(requireContext(), theme, theme.accent, theme.accent, theme.buttonRadiusDp, 1f)
+                else Drawables.card(requireContext(), theme, theme.bgElevated, theme.border, theme.buttonRadiusDp, 1f)
+            AppTheme.CUTE -> if (on) Drawables.diagonalGradient(requireContext(), theme.buttonRadiusDp, 0xFFD85685.toInt(), 0xFFB53A66.toInt())
+                else Drawables.card(requireContext(), theme, 0xFFFFF0F6.toInt(), theme.border, theme.buttonRadiusDp, 1f)
+        }
+        deleteButton.setTextColor(if (on) (if (theme == AppTheme.CLI) theme.onAccent else Color.WHITE) else theme.accentDeep)
         adapter.notifyDataSetChanged()
         refreshSelectBar()
     }
@@ -242,7 +255,7 @@ class MediaGridFragment : Fragment() {
             .show()
     }
 
-    private fun uploadOne(uri: Uri, mime: String, field: String, endpoint: String) {
+    private fun uploadOne(uri: Uri, field: String, endpoint: String) {
         val ctx = requireContext()
         Ui.toast(ctx, "Uploading…")
         lifecycleScope.launch {
@@ -279,15 +292,19 @@ class MediaGridFragment : Fragment() {
             }
             val badge = TextView(cell.context).apply {
                 textSize = 12f
-                setTextColor(android.graphics.Color.WHITE)
+                setTextColor(Color.WHITE)
                 gravity = android.view.Gravity.CENTER
                 visibility = View.GONE
             }
             val play = TextView(cell.context).apply {
                 text = "▶"; textSize = 20f
-                setTextColor(android.graphics.Color.WHITE)
                 gravity = android.view.Gravity.CENTER
                 visibility = if (type == "videos") View.VISIBLE else View.GONE
+            }
+            val heart = TextView(cell.context).apply {
+                text = "♡"; textSize = 13f
+                gravity = android.view.Gravity.CENTER
+                visibility = View.GONE
             }
             init {
                 cell.addView(image)
@@ -296,10 +313,15 @@ class MediaGridFragment : Fragment() {
                 bp.leftMargin = Ui.dp(cell.context, 6f); bp.topMargin = Ui.dp(cell.context, 6f)
                 badge.layoutParams = bp
                 cell.addView(badge)
-                val pp = FrameLayout.LayoutParams(-2, -2)
+                val pp = FrameLayout.LayoutParams(Ui.dp(cell.context, 40f), Ui.dp(cell.context, 40f))
                 pp.gravity = android.view.Gravity.CENTER
                 play.layoutParams = pp
                 cell.addView(play)
+                val hp = FrameLayout.LayoutParams(Ui.dp(cell.context, 28f), Ui.dp(cell.context, 28f))
+                hp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.END
+                hp.rightMargin = Ui.dp(cell.context, 8f); hp.bottomMargin = Ui.dp(cell.context, 8f)
+                heart.layoutParams = hp
+                cell.addView(heart)
             }
         }
 
@@ -310,8 +332,6 @@ class MediaGridFragment : Fragment() {
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     (side - Ui.dp(ctx, 6f)).coerceAtLeast(Ui.dp(ctx, 90f)))
-                background = Ui.rounded(ctx, Ui.color(ctx, R.color.placeholder), 12f)
-                setPadding(0, 0, 0, 0)
                 isClickable = true
                 isFocusable = true
             }
@@ -326,20 +346,44 @@ class MediaGridFragment : Fragment() {
             val ref = items[position]
             val ctx = holder.cell.context
             val isSel = selected.contains(ref.file)
-            holder.cell.background = Ui.rounded(ctx,
-                if (isSel) Ui.color(ctx, R.color.accent_soft) else Ui.color(ctx, R.color.placeholder), 12f)
-            holder.cell.foreground = if (isSel) {
-                android.graphics.drawable.ShapeDrawable().apply {
-                    paint.color = Ui.color(ctx, R.color.accent)
-                    paint.style = android.graphics.Paint.Style.STROKE
+
+            // Cell chrome per theme
+            when (theme) {
+                AppTheme.CUTE -> {
+                    // polaroid: white frame + padding so image sits inside
+                    val frame = Ui.dp(ctx, 5f)
+                    holder.cell.setPadding(frame, frame, frame, frame)
+                    holder.cell.background = Drawables.card(ctx, theme,
+                        if (isSel) 0xFFFFF0F6.toInt() else 0xFFFFFFFF.toInt(),
+                        if (isSel) theme.accent else theme.border, 6f, if (isSel) 2f else 1f)
+                    holder.image.clipToOutline = true
+                    holder.play.background = Drawables.fill(ctx, theme, 0xE6FFF8FC.toInt(), 50f)
+                    holder.play.setTextColor(theme.accentDeep)
+                    holder.heart.background = Drawables.fill(ctx, theme, 0xE6FFFFFF.toInt(), 50f)
+                    holder.heart.setTextColor(theme.accentDeep)
+                }
+                AppTheme.CLI -> {
+                    holder.cell.setPadding(0, 0, 0, 0)
+                    holder.cell.background = Drawables.card(ctx, theme,
+                        theme.surface, if (isSel) theme.accent else theme.border, theme.cardRadiusDp, 1f)
+                    holder.play.background = Drawables.card(ctx, theme, 0xD918110C.toInt(), theme.accent, 4f, 1f)
+                    holder.play.setTextColor(theme.accent)
+                    holder.heart.visibility = View.GONE
+                }
+            }
+            holder.cell.foreground = if (isSel && theme == AppTheme.CLI) {
+                ShapeDrawable().apply {
+                    paint.color = theme.accent
+                    paint.style = Paint.Style.STROKE
                     paint.strokeWidth = Ui.dp(ctx, 3f).toFloat()
                 }
             } else null
+
             holder.badge.visibility = if (selectMode) View.VISIBLE else View.GONE
             holder.badge.text = if (isSel) "✓" else ""
-            holder.badge.background = Ui.rounded(ctx,
-                if (isSel) Ui.color(ctx, R.color.accent) else android.graphics.Color.TRANSPARENT, 50f)
+            holder.badge.background = Drawables.fill(ctx, theme, if (isSel) theme.accent else Color.TRANSPARENT, 50f)
             holder.play.visibility = if (type == "videos" && !selectMode) View.VISIBLE else View.GONE
+            holder.heart.visibility = if (type == "photos" && theme == AppTheme.CUTE && !selectMode) View.VISIBLE else View.GONE
             holder.image.setImageBitmap(null)
 
             holder.cell.setOnClickListener {
@@ -362,7 +406,6 @@ class MediaGridFragment : Fragment() {
                 }
             }
 
-            // Thumbnail: photos decode directly; videos grab a frame.
             lifecycleScope.launch {
                 val f = api.cachedMedia(ref) ?: return@launch
                 try {

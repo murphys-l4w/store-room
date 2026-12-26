@@ -3,6 +3,7 @@ package com.storeroom.app.ui
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -22,16 +23,20 @@ import com.storeroom.app.ApiClient
 import com.storeroom.app.R
 import com.storeroom.app.Session
 import com.storeroom.app.StoredFile
+import com.storeroom.app.theme.AppTheme
+import com.storeroom.app.theme.Drawables
+import com.storeroom.app.theme.Themed
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Storage — every uploaded file from the website, with download + delete. */
+/** Storage — scrapbook vault (Cute, bunny sticker) / terminal files (CLI). */
 class StorageFragment : Fragment() {
 
     private lateinit var api: ApiClient
+    private lateinit var theme: AppTheme
     private lateinit var swipe: SwipeRefreshLayout
     private lateinit var list: RecyclerView
     private lateinit var emptyText: TextView
@@ -53,12 +58,13 @@ class StorageFragment : Fragment() {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
+        theme = AppTheme.current
         api = ApiClient(ctx, Session(ctx))
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(Ui.dp(ctx, 16f), Ui.dp(ctx, 12f), Ui.dp(ctx, 16f), Ui.dp(ctx, 12f))
-            setBackgroundColor(Ui.color(ctx, R.color.bg))
+            setBackgroundColor(theme.bg)
         }
 
         val heading = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
@@ -66,16 +72,17 @@ class StorageFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
-        titles.addView(Ui.title(ctx, "📁 Storage", 24f))
-        countText = Ui.label(ctx, "", 13f)
+        titles.addView(Ui.smallTitle(ctx, "safe & sound", theme))
+        titles.addView(Ui.title(ctx, "📁 Storage", 24f, theme))
+        countText = Ui.label(ctx, "", 13f, theme = theme)
         titles.addView(countText)
         heading.addView(titles)
         val actions = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(Ui.pill(ctx, "+ Add file", primary = true).apply {
+        actions.addView(Ui.pill(ctx, "+ Add file", primary = true, theme = theme).apply {
             layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 44f)).apply { rightMargin = Ui.dp(ctx, 8f) }
             setOnClickListener { pickFile.launch("*/*") }
         })
-        deleteButton = Ui.pill(ctx, "Delete", primary = false).apply {
+        deleteButton = Ui.pill(ctx, "Delete", primary = false, theme = theme).apply {
             layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 44f))
             setOnClickListener { setSelectMode(!selectMode) }
         }
@@ -84,21 +91,35 @@ class StorageFragment : Fragment() {
         root.addView(heading)
         root.addView(Ui.spacer(ctx, 10f))
 
+        // Cute vault sticker (bunny glyph) like .file-section::after
+        if (theme == AppTheme.CUTE) {
+            val stickerRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.END
+            }
+            stickerRow.addView(TextView(ctx).apply {
+                text = "🐰"; textSize = 22f
+                rotation = -8f
+                layoutParams = LinearLayout.LayoutParams(-2, -2)
+            })
+            root.addView(stickerRow)
+        }
+
         selectBar = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = Ui.rounded(ctx, Ui.color(ctx, R.color.accent_soft), 14f)
+            background = Drawables.card(ctx, theme, theme.accentSoft, theme.border, 14f, 1.5f)
             setPadding(Ui.dp(ctx, 14f), Ui.dp(ctx, 10f), Ui.dp(ctx, 14f), Ui.dp(ctx, 10f))
             visibility = View.GONE
         }.also { bar ->
             val b = bar as LinearLayout
             selectCount = TextView(ctx).apply {
                 text = "0 selected"; textSize = 14f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(Ui.color(ctx, R.color.accent))
+                setTextColor(theme.accentDeep)
+                Themed.styleText(this, theme, theme.accentDeep, bold = true, sizeSp = 14f)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 gravity = android.view.Gravity.CENTER_VERTICAL
             }
-            selectAll = Ui.pill(ctx, "Select all", primary = false).apply {
+            selectAll = Ui.pill(ctx, "Select all", primary = false, theme = theme).apply {
                 layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 40f)).apply { rightMargin = Ui.dp(ctx, 8f) }
                 setOnClickListener {
                     if (selected.size == files.size) selected.clear()
@@ -106,7 +127,7 @@ class StorageFragment : Fragment() {
                     adapter.notifyDataSetChanged(); refreshSelectBar()
                 }
             }
-            selectConfirm = Ui.pill(ctx, "Delete selected", primary = true).apply {
+            selectConfirm = Ui.pill(ctx, "Delete selected", primary = true, theme = theme).apply {
                 layoutParams = LinearLayout.LayoutParams(-2, Ui.dp(ctx, 40f))
                 isEnabled = false; alpha = 0.5f
                 setOnClickListener { confirmDeleteSelected() }
@@ -116,7 +137,10 @@ class StorageFragment : Fragment() {
             root.addView(Ui.spacer(ctx, 10f))
         }
 
-        swipe = SwipeRefreshLayout(ctx).apply { setOnRefreshListener { load() } }
+        swipe = SwipeRefreshLayout(ctx).apply {
+            setColorSchemeColors(theme.accent)
+            setOnRefreshListener { load() }
+        }
         val host = FrameLayout(ctx)
         list = RecyclerView(ctx).apply {
             layoutManager = LinearLayoutManager(ctx)
@@ -126,7 +150,8 @@ class StorageFragment : Fragment() {
         emptyText = TextView(ctx).apply {
             text = "No files yet ♡\nTap + Add file to stash something safe."
             textSize = 15f; gravity = android.view.Gravity.CENTER
-            setTextColor(Ui.color(ctx, R.color.ink_soft))
+            setTextColor(theme.inkSoft)
+            Themed.styleText(this, theme, theme.inkSoft, bold = false, sizeSp = 15f)
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(-1, -2).apply {
                 gravity = android.view.Gravity.CENTER
@@ -164,9 +189,13 @@ class StorageFragment : Fragment() {
         selected.clear()
         selectBar.visibility = if (on) View.VISIBLE else View.GONE
         deleteButton.text = if (on) "Cancel" else "Delete"
-        deleteButton.background = Ui.rounded(requireContext(),
-            Ui.color(requireContext(), if (on) R.color.accent else R.color.accent_soft), 50f)
-        deleteButton.setTextColor(if (on) android.graphics.Color.WHITE else Ui.color(requireContext(), R.color.accent))
+        deleteButton.background = when (theme) {
+            AppTheme.CLI -> if (on) Drawables.card(requireContext(), theme, theme.accent, theme.accent, theme.buttonRadiusDp, 1f)
+                else Drawables.card(requireContext(), theme, theme.bgElevated, theme.border, theme.buttonRadiusDp, 1f)
+            AppTheme.CUTE -> if (on) Drawables.diagonalGradient(requireContext(), theme.buttonRadiusDp, 0xFFD85685.toInt(), 0xFFB53A66.toInt())
+                else Drawables.card(requireContext(), theme, 0xFFFFF0F6.toInt(), theme.border, theme.buttonRadiusDp, 1f)
+        }
+        deleteButton.setTextColor(if (on) (if (theme == AppTheme.CLI) theme.onAccent else Color.WHITE) else theme.accentDeep)
         adapter.notifyDataSetChanged()
         refreshSelectBar()
     }
@@ -232,10 +261,6 @@ class StorageFragment : Fragment() {
         } catch (e: Exception) { null }
     }
 
-    /**
-     * Download through DownloadManager so the file lands in Downloads/StoreRoom.
-     * The session cookie rides along as a request header.
-     */
     private fun download(file: StoredFile) {
         val ctx = requireContext()
         val sessionCookie = Session(ctx).cookieHeader
@@ -256,7 +281,6 @@ class StorageFragment : Fragment() {
             dm.enqueue(req)
             Ui.toast(ctx, "Downloading ${file.name} ♡\nCheck Downloads/StoreRoom when it finishes.")
         } catch (e: Exception) {
-            // Fallback: open in the browser (they'll need to log in there).
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(api.fileDownloadUrl(file.file))))
             } catch (_: Exception) {
@@ -284,7 +308,6 @@ class StorageFragment : Fragment() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setPadding(Ui.dp(ctx, 12f), Ui.dp(ctx, 12f), Ui.dp(ctx, 12f), Ui.dp(ctx, 12f))
-                background = Ui.rounded(ctx, Ui.color(ctx, R.color.surface), 16f)
                 isClickable = true; isFocusable = true
             }
             val check = TextView(ctx).apply {
@@ -297,7 +320,6 @@ class StorageFragment : Fragment() {
                 layoutParams = LinearLayout.LayoutParams(Ui.dp(ctx, 46f), Ui.dp(ctx, 46f)).apply {
                     rightMargin = Ui.dp(ctx, 10f)
                 }
-                background = Ui.rounded(ctx, Ui.color(ctx, R.color.accent_soft), 12f)
             }
             val info = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
@@ -305,16 +327,13 @@ class StorageFragment : Fragment() {
             }
             val nameView = TextView(ctx).apply {
                 textSize = 15f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(Ui.color(ctx, R.color.ink))
                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             }
             val metaView = TextView(ctx).apply {
                 textSize = 12f
-                setTextColor(Ui.color(ctx, R.color.ink_soft))
             }
             info.addView(nameView); info.addView(metaView)
-            val dl = Ui.pill(ctx, "⬇", primary = false).apply {
+            val dl = Ui.pill(ctx, "⬇", primary = false, theme = theme).apply {
                 textSize = 15f
                 layoutParams = LinearLayout.LayoutParams(-2, -2)
             }
@@ -330,11 +349,17 @@ class StorageFragment : Fragment() {
             val isSel = selected.contains(file.file)
             holder.check.visibility = if (selectMode) View.VISIBLE else View.GONE
             holder.check.text = if (isSel) "✓" else ""
-            holder.check.background = Ui.rounded(ctx,
-                if (isSel) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.accent_soft), 50f)
-            holder.check.setTextColor(if (isSel) android.graphics.Color.WHITE else Ui.color(ctx, R.color.accent))
+            holder.check.background = Drawables.card(ctx, theme,
+                if (isSel) theme.accent else theme.accentSoft,
+                if (isSel) theme.accent else theme.border, 50f, 1f)
+            holder.check.setTextColor(if (isSel) (if (theme == AppTheme.CLI) theme.onAccent else Color.WHITE) else theme.accentDeep)
             holder.icon.text = iconFor(file.extension)
+            holder.icon.background = Drawables.card(ctx, theme,
+                if (theme == AppTheme.CLI) theme.bg else 0xFFFFF0F6.toInt(),
+                theme.border, if (theme == AppTheme.CLI) 4f else 12f, 1f)
             holder.name.text = file.name
+            holder.name.setTextColor(theme.ink)
+            Themed.styleText(holder.name, theme, theme.ink, bold = true, sizeSp = 15f)
             val date = if (file.modifiedEpochSec > 0)
                 SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
                     .format(Date(file.modifiedEpochSec * 1000))
@@ -344,9 +369,12 @@ class StorageFragment : Fragment() {
                 file.extension.uppercase(),
                 date
             ).filter { it.isNotBlank() }.joinToString(" · ")
+            holder.meta.setTextColor(theme.inkSoft)
+            Themed.styleText(holder.meta, theme, theme.inkSoft, bold = false, sizeSp = 12f)
             holder.download.visibility = if (selectMode) View.GONE else View.VISIBLE
-            holder.row.background = Ui.rounded(ctx,
-                if (isSel) Ui.color(ctx, R.color.accent_soft) else Ui.color(ctx, R.color.surface), 16f)
+            holder.row.background = Drawables.card(ctx, theme,
+                if (isSel) theme.accentSoft else theme.surface,
+                if (isSel) theme.accent else theme.border, theme.cardRadiusDp, if (theme == AppTheme.CUTE) 1.5f else 1f)
             holder.row.setOnClickListener {
                 if (selectMode) {
                     if (!selected.add(file.file)) selected.remove(file.file)

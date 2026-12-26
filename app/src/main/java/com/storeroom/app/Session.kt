@@ -42,6 +42,11 @@ class Session(context: Context) {
 
     val isLoggedIn: Boolean get() = !cookieHeader.isNullOrBlank()
 
+    /** Theme chosen for this user ("cli" / "cute"), derived from username
+     *  exactly like the website (Murphyslaw → CLI, everyone else → Cute). */
+    val themeName: String?
+        get() = com.storeroom.app.theme.AppTheme.forUsername(username).id
+
     fun clearSessionCookies() {
         cookieHeader = null
         username = null

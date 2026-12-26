@@ -7,6 +7,15 @@ A native Android app for **Our Space** — the shared room for two people
 native Kotlin, talking to the same PHP backend as the website with your
 normal Our Space login.
 
+**Themes match the website exactly, per person** (same rule as
+`php/theme.php`): `Murphyslaw` gets the CLI terminal theme (dark brown
+`#0e0a07`, amber `#c68b59`, JetBrains Mono, `$`/`//`/`> _` prefixes, sharp
+6px corners); everyone else (≈Prometheusly) gets the Cute Pastel Scrapbook
+theme (`#fff6fa`, pink `#c94e7a`, Nunito, pill buttons, washi tape and
+polaroid frames). Log in as either person and the whole app recolours to
+their website look — typing the username on the login screen even previews
+it live.
+
 **Home** · latest photo & moment covers, counts, latest song/movie/file.
 **Photos** · grid, full-screen viewer (swipe), add, batch delete.
 **Moments** · video grid with ▶ thumbs, native player, add, batch delete.
@@ -38,6 +47,10 @@ future updates must use the same key to install over the current app).
 
 ## Versions
 
+- **2.5** — website-faithful themes: per-user CLI (Murphyslaw) and Cute
+  (Prometheusly) looks across every screen — bundled JetBrains Mono +
+  Nunito, washi-tape/polaroid scrapbook details, terminal `$`/`>` chrome,
+  themed system bars and dialogs.
 - **1.0** — first release: native login (session-cookie auth), Home hub,
   Photos + viewer, Moments + native video player, Songs, Movies, Storage,
   batch-delete select mode everywhere, configurable server URL.
